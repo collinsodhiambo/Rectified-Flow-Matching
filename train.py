@@ -132,24 +132,33 @@ for epoch in range(1, 1 + EPOCHS):
         unit="batch"
     )
     total_loss = 0.0
-    BEST_LOSS  = float("inf")
-    for x1, _ in pbar:
-        x1 = x1.to(device)
+    for x1, y in pbar:
+        x1 = x1.to(device, non_blocking=True)
+        y  = y.to(device, non_blocking=True)
         x0 = torch.randn_like(x1)
-        t  = torch.rand(x1.size(0), device=device)
+        t  = torch.sigmoid(torch.randn(x1.size(0), device=device)) # Logit-normal sampling
 
-        # Broadcast t to [B, 1, 1, 1] for image tensors
-        t_view   = t[:, None, None, None]
-        xt       = (1 - t_view) * x0 + t_view * x1
+        drop_mask = torch.rand(y.size(0), device=device) < args.p_uncond
+        y_input   = torch.where(drop_mask, model.null_class, y)
+
+        t_view    = t.view(-1, 1, 1, 1)
+        xt        = (1 - t_view) * x0 + t_view * x1
+
         target_v = x1 - x0
 
-        pred_v   = model(xt, t)
+        #with torch.amp.autocast("cuda", dtype=torch.float16):
+        pred_v   = model(xt, t, y_input)
         loss     = F.mse_loss(pred_v, target_v)
 
         optimizer.zero_grad()
+        #scaler.scale(loss).backward()
         loss.backward()
+        #scaler.unscale_(optimizer)
         norm = torch.nn.utils.clip_grad_norm_(parameters=model.parameters(), max_norm=MAX_NORM)
         optimizer.step()
+        #scaler.step(optimizer)
+        #scaler.update()
+        ema.update(model)
 
         loss = loss.detach().cpu().item()
         norm = norm.detach().cpu().item()
