@@ -69,56 +69,67 @@ class ResBlock(nn.Module):
 # U-Net Velocity Predictor
 class FlowUNet(nn.Module):
     def __init__(self,
-                 base_c: int = 64,
-                 time_dim: int= 128
+                 base_c: int = 128,
+                 cond_dim: int= 256,
+                 num_classes: int = 102,
                  ) -> None:
         super().__init__()
 
+        self.null_classes = num_classes
+
         self.time_mlp = nn.Sequential(
-            SinusoidalTimeEmbedding(time_dim),
-            nn.Linear(time_dim, time_dim),
+            SinusoidalTimeEmbedding(cond_dim),
+            nn.Linear(cond_dim, cond_dim),
             nn.SiLU(),
+            nn.Linear(cond_dim, cond_dim)
         )
 
-        # Encoder
+        self.class_emb = nn.Embedding(num_classes + 1, cond_dim)
+
+        # Encoder: 64x64 -> 32x32 -> 16x16 -> 8x8
         self.in_conv = nn.Conv2d(3, base_c, 3, padding=1)
-        self.down1 = ResBlock(base_c, base_c * 2, time_dim) # 32x32 -> 16x16
-        self.down2 = ResBlock(base_c * 2, base_c * 4, time_dim) # 16x16 -> 8x8
+        self.down1 = ResBlock(base_c, base_c * 2, cond_dim, use_attn=False) # 32x32
+        self.down2 = ResBlock(base_c * 2, base_c * 4, cond_dim, use_attn=True) # 16x16
+        self.down3 = ResBlock(base_c * 4, base_c * 4, cond_dim, use_attn=True)
         self.pool = nn.AvgPool2d(2)
 
-        # Bottleneck
-        self.mid = ResBlock(base_c * 4, base_c * 4, time_dim)
+        # Bottleneck (8x8 with self-attention)
+        self.mid1 = ResBlock(base_c * 4, base_c * 4, cond_dim, use_attn=True)
+        self.mid2 = ResBlock(base_c * 4, base_c * 4, cond_dim, use_attn=False)
 
-        # Decoder
+        # Decoder: 8x8 -> 16x16 -> 32x32 -> 64x64
         self.up = nn.Upsample(scale_factor=2, mode='nearest')
-        self.up1 = ResBlock(base_c * 8, base_c * 2, time_dim)
-        self.up2 = ResBlock(base_c * 4, base_c, time_dim)
+        self.up1 = ResBlock(base_c * 8, base_c * 4, cond_dim, use_attn=True)
+        self.up2 = ResBlock(base_c * 8, base_c * 2, cond_dim, use_attn=True)
+        self.up3 = ResBlock(base_c * 4, base_c, cond_dim, use_attn=False)
         self.out_conv = nn.Conv2d(base_c, 3, 3, padding=1)
+        self.out_norm = nn.GroupNorm(8, base_c)
 
     def forward(self,
                 x: torch.Tensor,
-                t: torch.Tensor
+                t: torch.Tensor,
+                y: torch.Tensor
                 ):
-        t_emb = self.time_mlp(t)
-        h0    = self.in_conv(x)
+        c  = self.time_mlp(t) + self.class_emb(y)
+        h0 = self.in_conv(x)
 
-        h1    = self.down1(self.pool(h0), t_emb)
-        h2    = self.down2(self.pool(h1), t_emb)
+        h1 = self.down1(self.pool(h0), c)
+        h2 = self.down2(self.pool(h1), c)
+        h3 = self.down3(self.pool(h2), c)
 
-        h     = self.mid(h2, t_emb)
+        h  = self.mid2(self.mid1(h3, c), c)
 
-        h     = self.up1(torch.cat([h, h2],
-                                   dim=1),
-                         t_emb)
-        h     = self.up(h)
-        h     = self.up2(torch.cat([h, h1],
-                                   dim=1),
-                         t_emb)
-        h     = self.up(h)
-        return self.out_conv(h + h0)
+        h  = self.up(self.up1(torch.cat([h, h3],
+                                        dim=1), c)) # -> 16x16
+        h  = self.up(self.up2(torch.cat([h, h2],
+                                        dim=1), c)) # -> 32x32
+        h  = self.up(self.up3(torch.cat([h, h1],
+                                        dim=1), c)) # -> 64x64
+
+        return self.out_conv(F.silu(self.out_norm(h + h0)))
 
 if __name__ == "__main__":
-    model = FlowUNet(base_c=64, time_dim=128)
+    model = FlowUNet(base_c=64, cond_dim=128)
     print(f"Num Parameters: {sum([p.numel() for p in model.parameters()])}")
 
     x = torch.randn(4, 3, 32, 32)
