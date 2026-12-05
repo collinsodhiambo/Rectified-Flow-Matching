@@ -36,9 +36,9 @@ dataset    = datasets.CIFAR10(root   = "./data",
                            download  = True,
                            transform = transform)
 loader     = DataLoader(dataset,
-                    batch_size  = 64,
+                    batch_size  = BATCH_SIZE,
                     shuffle     = True,
-                    num_workers = 2,
+                    num_workers = os.cpu_count() or 2,
                     drop_last   = True)
 
 @torch.no_grad()
@@ -54,13 +54,14 @@ def sample_cifar(num_images: int = 64,
 
     for i in range(steps):
         t = torch.full((num_images,), i * dt, device=device)
-        x = t + model(x, t) * dt
+        out = model(x, t)
+        x = x + out * dt
 
     # Rescale [-1, 1] to [0, 1]
     x = (x.clamp(-1.0, 1.0) + 1.0) * 0.5
     save_image(x, f"cifar10_flow_step_{epoch_step}.png", nrow = 8)
 
-model      = FlowUNet(base_c=BATCH_SIZE).to(device)
+model      = FlowUNet(base_c=64).to(device)
 optimizer  = AdamW(params=model.parameters(),
                   lr=LR)
 
