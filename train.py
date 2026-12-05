@@ -21,7 +21,7 @@ ap.add_argument("--batch-size", type=int, default=64)
 ap.add_argument("--cfg-scale", type=float, default=3.0)
 ap.add_argument("--p-uncond", type=float, default=0.1)
 ap.add_argument("--base-channels", type=int, default=128)
-ap.add_argument("--dataset", type=str, choices="celeba flowers imagenet food cars city".split(), default='flowers')
+ap.add_argument("--dataset", type=str, choices="celeba flowers food cars".split(), default='flowers')
 args = ap.parse_args()
 
 torch.manual_seed(42)
@@ -44,10 +44,6 @@ if args.dataset == "flowers":
     ds_class = datasets.Flowers102
     splits = "train test val".split()
 
-elif args.datasets == "imagenet":
-    ds_class = datasets.ImageNet
-    splits   = "train val".split()
-
 elif args.datasets == "celeba":
     ds_class = datasets.CelebA
     splits   = ["all"]
@@ -56,17 +52,11 @@ elif args.datasets == "food":
     ds_class = datasets.Food101
     splits   = "train test".split()
 
-elif args.datasets == "city":
-    ds_class = datasets.Cityscapes
-    splits   = "train test val".split()
-
 else:
     ds_class = datasets.StanfordCars
     splits   = "train test".split()
 
 
-ds_class = datasets.Flowers102
-splits = "train test val".split()
 dsets = []
 for split in splits:
     ds = ds_class(root="./data", split=split, download=True, transform=transform)
@@ -122,7 +112,6 @@ optimizer  = AdamW(params=model.parameters(),
                   lr=LR)
 ema        = EMA(model, decay=args.decay)
 #scaler     = torch.amp.GradScaler('cuda') # Mixed Precision training
-
 
 BEST_LOSS  = float("inf")
 for epoch in range(1, 1 + EPOCHS):
