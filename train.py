@@ -17,7 +17,8 @@ device     = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 transform  = v2.Compose([
     v2.RandomHorizontalFlip(),
-    v2.ToDtype(torch.float32),
+    v2.ToImage(),
+    v2.ToDtype(torch.float32, scale=True),
     v2.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)) # Scale to [-1, 1]
 ])
 
