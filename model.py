@@ -93,7 +93,17 @@ class FlowUNet(nn.Module):
                          t_emb)
         h     = self.up(h)
         h     = self.up2(torch.cat([h, h1],
-                                   dim=-1),
+                                   dim=1),
                          t_emb)
         h     = self.up(h)
         return self.out_conv(h + h0)
+
+if __name__ == "__main__":
+    model = FlowUNet(base_c=64, time_dim=128)
+    print(f"Num Parameters: {sum([p.numel() for p in model.parameters()])}")
+
+    x = torch.randn(4, 3, 32, 32)
+    t = torch.randn(4)
+
+    y = model(x, t)
+    print(y.shape)
