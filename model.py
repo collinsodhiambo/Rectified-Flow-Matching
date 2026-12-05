@@ -84,7 +84,7 @@ class FlowUNet(nn.Module):
         h0    = self.in_conv(x)
 
         h1    = self.down1(self.pool(h0), t_emb)
-        h2    = self.down2(self.pool(h0), t_emb)
+        h2    = self.down2(self.pool(h1), t_emb)
 
         h     = self.mid(h2, t_emb)
 
