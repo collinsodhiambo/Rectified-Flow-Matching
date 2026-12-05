@@ -113,51 +113,55 @@ optimizer  = AdamW(params=model.parameters(),
 ema        = EMA(model, decay=args.decay)
 #scaler     = torch.amp.GradScaler('cuda') # Mixed Precision training
 
-BEST_LOSS  = float("inf")
-for epoch in range(1, 1 + EPOCHS):
-    pbar = tqdm(
-        loader,
-        desc=f"Training Epoch {epoch:02d}/{EPOCHS}",
-        unit="batch"
-    )
-    total_loss = 0.0
-    for x1, y in pbar:
-        x1 = x1.to(device, non_blocking=True)
-        y  = y.to(device, non_blocking=True)
-        x0 = torch.randn_like(x1)
-        t  = torch.sigmoid(torch.randn(x1.size(0), device=device)) # Logit-normal sampling
+def train():
+    BEST_LOSS  = float("inf")
+    for epoch in range(1, 1 + EPOCHS):
+        pbar = tqdm(
+            loader,
+            desc=f"Training Epoch {epoch:02d}/{EPOCHS}",
+            unit="batch"
+        )
+        total_loss = 0.0
+        for x1, y in pbar:
+            x1 = x1.to(device, non_blocking=True)
+            y  = y.to(device, non_blocking=True)
+            x0 = torch.randn_like(x1)
+            t  = torch.sigmoid(torch.randn(x1.size(0), device=device)) # Logit-normal sampling
 
-        drop_mask = torch.rand(y.size(0), device=device) < args.p_uncond
-        y_input   = torch.where(drop_mask, model.null_class, y)
+            drop_mask = torch.rand(y.size(0), device=device) < args.p_uncond
+            y_input   = torch.where(drop_mask, model.null_class, y)
 
-        t_view    = t.view(-1, 1, 1, 1)
-        xt        = (1 - t_view) * x0 + t_view * x1
+            t_view    = t.view(-1, 1, 1, 1)
+            xt        = (1 - t_view) * x0 + t_view * x1
 
-        target_v = x1 - x0
+            target_v = x1 - x0
 
-        #with torch.amp.autocast("cuda", dtype=torch.float16):
-        pred_v   = model(xt, t, y_input)
-        loss     = F.mse_loss(pred_v, target_v)
+            #with torch.amp.autocast("cuda", dtype=torch.float16):
+            pred_v   = model(xt, t, y_input)
+            loss     = F.mse_loss(pred_v, target_v)
 
-        optimizer.zero_grad()
-        #scaler.scale(loss).backward()
-        loss.backward()
-        #scaler.unscale_(optimizer)
-        norm = torch.nn.utils.clip_grad_norm_(parameters=model.parameters(), max_norm=MAX_NORM)
-        optimizer.step()
-        #scaler.step(optimizer)
-        #scaler.update()
-        ema.update(model)
+            optimizer.zero_grad()
+            #scaler.scale(loss).backward()
+            loss.backward()
+            #scaler.unscale_(optimizer)
+            norm = torch.nn.utils.clip_grad_norm_(parameters=model.parameters(), max_norm=MAX_NORM)
+            optimizer.step()
+            #scaler.step(optimizer)
+            #scaler.update()
+            ema.update(model)
 
-        loss = loss.detach().cpu().item()
-        norm = norm.detach().cpu().item()
-        total_loss += 1.0 / len(loader) * loss
+            loss = loss.detach().cpu().item()
+            norm = norm.detach().cpu().item()
+            total_loss += 1.0 / len(loader) * loss
 
-        tqdm.write(f"Loss: {loss:.4f}\t|\tNorm: {norm:.4f}")
+            tqdm.write(f"Loss: {loss:.4f}\t|\tNorm: {norm:.4f}")
 
-    tqdm.write(f"Epoch {epoch}/{EPOCHS}: Loss: {total_loss:.4f}")
-    sample_images(class_id=0, num_images=64, cfg_scale=args.cfg_scale, epoch_step=epoch, steps=25)
-    if total_loss < BEST_LOSS:
-        torch.save(model.state_dict(), "model_weights.pt")
-        torch.save(ema.ema_model.state_dict(), "ema_model_weights.pt")
+        tqdm.write(f"Epoch {epoch}/{EPOCHS}: Loss: {total_loss:.4f}")
+        sample_images(class_id=0, num_images=64, cfg_scale=args.cfg_scale, epoch_step=epoch, steps=25)
+        if total_loss < BEST_LOSS:
+            torch.save(model.state_dict(), "model_weights.pt")
+            torch.save(ema.ema_model.state_dict(), "ema_model_weights.pt")
+
+if __name__ == "__main__":
+    train()
 
