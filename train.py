@@ -1,4 +1,6 @@
+import os
 import torch
+import argparse
 from torch import nn
 from tqdm import tqdm
 from torch.optim import AdamW
@@ -9,9 +11,16 @@ from torchvision import datasets
 from torch.utils.data import DataLoader
 from torch.nn import functional as F
 
-BATCH_SIZE = 64
-LR         = 2e-4
-EPOCHS     = 20
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--epochs", type=int, default=20)
+ap.add_argument("--lr", type=float, default=3e-4)
+ap.add_argument("--batch-size", type=int, default=64)
+args = ap.parse_args()
+
+BATCH_SIZE = args.batch_size
+LR         = args.lr
+EPOCHS     = args.epochs
 MAX_NORM   = 1.0
 device     = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
