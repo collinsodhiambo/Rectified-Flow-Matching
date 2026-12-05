@@ -72,6 +72,7 @@ for epoch in range(1, 1 + EPOCHS):
         unit="batch"
     )
     total_loss = 0.0
+    BEST_LOSS  = float("inf")
     for x1, _ in pbar:
         x1 = x1.to(device)
         x0 = torch.randn_like(x1)
@@ -91,11 +92,13 @@ for epoch in range(1, 1 + EPOCHS):
         optimizer.step()
 
         loss = loss.detach().cpu().item()
+        norm = norm.detach().cpu().item()
         total_loss += 1.0 / len(loader) * loss
-        pbar.set_postfix({
-            "loss": f"{loss:.4f}",
-            "norm": f"{norm.detach().cpu().item():.4f}"
-        })
+
+        tqdm.write(f"Loss: {loss:.4f}\t|\tNorm: {norm:.4f}")
 
     tqdm.write(f"Epoch {epoch}/{EPOCHS}: Loss: {total_loss:.4f}")
     sample_cifar(epoch_step=epoch)
+    if total_loss < BEST_LOSS:
+        torch.save(model.state_dict(), "model_weights.pt")
+
