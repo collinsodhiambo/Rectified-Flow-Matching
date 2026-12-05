@@ -33,46 +33,98 @@ MAX_NORM   = 1.0
 device     = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 transform  = v2.Compose([
-    v2.RandomHorizontalFlip(),
     v2.ToImage(),
+    v2.Resize((64, 64), antialias=True),
+    v2.RandomHorizontalFlip(),
     v2.ToDtype(torch.float32, scale=True),
     v2.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)) # Scale to [-1, 1]
 ])
 
-dataset    = datasets.CIFAR10(root   = "./data",
-                           train     = True,
-                           download  = True,
-                           transform = transform)
+if args.dataset == "flowers":
+    ds_class = datasets.Flowers102
+    splits = "train test val".split()
+
+elif args.datasets == "imagenet":
+    ds_class = datasets.ImageNet
+    splits   = "train val".split()
+
+elif args.datasets == "celeba":
+    ds_class = datasets.CelebA
+    splits   = ["all"]
+
+elif args.datasets == "food":
+    ds_class = datasets.Food101
+    splits   = "train test".split()
+
+elif args.datasets == "city":
+    ds_class = datasets.Cityscapes
+    splits   = "train test val".split()
+
+else:
+    ds_class = datasets.StanfordCars
+    splits   = "train test".split()
+
+
+ds_class = datasets.Flowers102
+splits = "train test val".split()
+dsets = []
+for split in splits:
+    ds = ds_class(root="./data", split=split, download=True, transform=transform)
+    dsets.append(ds)
+
+dataset = torch.utils.data.ConcatDataset(dsets)
 loader     = DataLoader(dataset,
                     batch_size  = BATCH_SIZE,
                     shuffle     = True,
+                    pin_memory=torch.cuda.is_available(),
                     num_workers = os.cpu_count() or 2,
                     drop_last   = True)
 
 @torch.no_grad()
-def sample_cifar(num_images: int = 64,
-                 steps     : int = 50,
-                 epoch_step: int = 0
+def sample_images(num_images: int = 64,
+                 steps     : int = 25,
+                 epoch_step: int = 0,
+                 class_id: int = 0,
+                 cfg_scale: float = 3.0
                  ) -> None:
-    # Sampling via Euler Intergration
+    # Heun's 2nd-Order Sampler with CFG + EMA
 
-    model.eval()
-    x = torch.randn(num_images, 3, 32, 32, device=device)
+    net = ema.ema_model
+    x   = torch.randn(num_images, 3, 64, 64, device=device)
+    yc  = torch.full((num_images,), class_id, dtype=torch.long, device=device)
+    yuc = torch.full_like(yc, fill_value=net.null_class)
     dt = 1.0 / steps
 
+    def get_v(x_curr, t_val):
+        t_b = torch.full((num_images,), t_val, device=device)
+        v_c, v_u = net(torch.cat([x_curr, x_curr]),
+                       torch.cat([t_b, t_b]),
+                       torch.cat([yc, yuc])).chunk(2, dim=0)
+        return v_u + cfg_scale * (v_c - v_u)
+
     for i in range(steps):
-        t = torch.full((num_images,), i * dt, device=device)
-        out = model(x, t)
-        x = x + out * dt
+        t_curr, t_next = i * dt, (i + 1) * dt
+        v1 = get_v(x, t_curr)
+        if i == steps - 1:
+            x = x + v1 * dt
+        else:
+            v2 = get_v(x + v1 * dt, t_next)
+            x  = x + 0.5 * (v1 + v2) * dt
 
     # Rescale [-1, 1] to [0, 1]
     x = (x.clamp(-1.0, 1.0) + 1.0) * 0.5
-    save_image(x, f"cifar10_flow_step_{epoch_step}.png", nrow = 8)
+    save_image(x, f"flowers64_flow_epoch_{epoch_step}_class_{class_id}.png", nrow = 8)
 
-model      = FlowUNet(base_c=64).to(device)
+model      = FlowUNet(base_c=args.base_channels,
+                      num_classes=102, #len(ds.num_classes),
+                      cond_dim=args.cond_dim).to(device)
 optimizer  = AdamW(params=model.parameters(),
                   lr=LR)
+ema        = EMA(model, decay=args.decay)
+#scaler     = torch.amp.GradScaler('cuda') # Mixed Precision training
 
+
+BEST_LOSS  = float("inf")
 for epoch in range(1, 1 + EPOCHS):
     pbar = tqdm(
         loader,
