@@ -1,3 +1,4 @@
+import copy
 import math
 import torch
 from torch import nn
@@ -128,11 +129,28 @@ class FlowUNet(nn.Module):
 
         return self.out_conv(F.silu(self.out_norm(h + h0)))
 
+class EMA:
+    def __init__(self,
+                 model: nn.Module,
+                 decay: float = 0.999
+                 ):
+        self.ema_model = copy.deepcopy(model).eval()
+        for p in self.ema_model.parameters():
+            p.requires_grad_(False)
+
+        self.decay = decay
+
+    @torch.no_grad()
+    def update(self, model: nn.Module):
+        for ema_p, p in zip(self.ema_model.parameters(), model.parameters()):
+            ema_p.mul_(self.decay).add_(p, alpha=1.0 - self.decay)
+
+
 if __name__ == "__main__":
     model = FlowUNet(base_c=64, cond_dim=128)
     print(f"Num Parameters: {sum([p.numel() for p in model.parameters()])}")
 
-    x = torch.randn(4, 3, 32, 32)
+    x = torch.randn(4, 3, 64, 64)
     t = torch.randn(4)
 
     y = model(x, t)
