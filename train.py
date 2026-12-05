@@ -167,7 +167,8 @@ for epoch in range(1, 1 + EPOCHS):
         tqdm.write(f"Loss: {loss:.4f}\t|\tNorm: {norm:.4f}")
 
     tqdm.write(f"Epoch {epoch}/{EPOCHS}: Loss: {total_loss:.4f}")
-    sample_cifar(epoch_step=epoch)
+    sample_images(class_id=0, num_images=64, cfg_scale=args.cfg_scale, epoch_step=epoch, steps=25)
     if total_loss < BEST_LOSS:
         torch.save(model.state_dict(), "model_weights.pt")
+        torch.save(ema.ema_model.state_dict(), "ema_model_weights.pt")
 
