@@ -5,7 +5,7 @@ from torch import nn
 from tqdm import tqdm
 from torch.optim import AdamW
 from torchvision.utils import save_image
-from model import FlowUNet
+from model import EMA, FlowUNet
 from torchvision.transforms import v2
 from torchvision import datasets
 from torch.utils.data import DataLoader
@@ -13,11 +13,19 @@ from torch.nn import functional as F
 
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--epochs", type=int, default=20)
+ap.add_argument("--epochs", type=int, default=120)
 ap.add_argument("--lr", type=float, default=3e-4)
+ap.add_argument("--decay", type=float, default=0.999)
+ap.add_argument("--cond-dim", type=int, default=256)
 ap.add_argument("--batch-size", type=int, default=64)
+ap.add_argument("--cfg-scale", type=float, default=3.0)
+ap.add_argument("--p-uncond", type=float, default=0.1)
+ap.add_argument("--base-channels", type=int, default=128)
+ap.add_argument("--dataset", type=str, choices="celeba flowers imagenet food cars city".split(), default='flowers')
 args = ap.parse_args()
 
+torch.manual_seed(42)
+torch.cuda.manual_seed(42)
 BATCH_SIZE = args.batch_size
 LR         = args.lr
 EPOCHS     = args.epochs
