@@ -76,7 +76,7 @@ class FlowUNet(nn.Module):
                  ) -> None:
         super().__init__()
 
-        self.null_classes = num_classes
+        self.null_class = num_classes
 
         self.time_mlp = nn.Sequential(
             SinusoidalTimeEmbedding(cond_dim),
@@ -139,11 +139,15 @@ class EMA:
             p.requires_grad_(False)
 
         self.decay = decay
+        self.step  = 0
 
     @torch.no_grad()
     def update(self, model: nn.Module):
+        self.step += 1
+
+        d = min(self.decay, (1.0 + self.step) / (10.0 + self.step))
         for ema_p, p in zip(self.ema_model.parameters(), model.parameters()):
-            ema_p.mul_(self.decay).add_(p, alpha=1.0 - self.decay)
+            ema_p.mul_(d).add_(p, alpha=1.0 - d)
 
 
 if __name__ == "__main__":
