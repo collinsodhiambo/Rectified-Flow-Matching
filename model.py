@@ -48,7 +48,7 @@ class ResBlock(nn.Module):
         return h + self.shortcut(x)
 
 # U-Net Velocity Predictor
-class FlowNet(nn.Module):
+class FlowUNet(nn.Module):
     def __init__(self,
                  base_c: int = 64,
                  time_dim: int= 128
