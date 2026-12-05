@@ -38,30 +38,33 @@ class ResBlock(nn.Module):
     def __init__(self, 
                  in_c : int,
                  out_c: int,
-                 time_dim: int
+                 cond_dim: int,
+                 use_attn: bool = False
                  ) -> None:
         super().__init__()
         self.conv1 = nn.Conv2d(in_c, out_c, 3, padding=1)
         self.conv2 = nn.Conv2d(out_c, out_c, 3, padding=1)
 
-        self.time_mlp = nn.Linear(time_dim, out_c)
+        self.cond_mlp = nn.Linear(cond_dim, out_c * 2)
 
         self.norm1 = nn.GroupNorm(8, in_c)
         self.norm2 = nn.GroupNorm(8, out_c)
+
+        self.attn  = SelfAttention2d(out_c) if use_attn else nn.Identity()
 
         self.shortcut = nn.Conv2d(in_c, out_c, 1) if in_c != out_c else nn.Identity()
 
     def forward(self,
                 x: torch.Tensor,
-                t_emb: torch.Tensor
+                cond_emb: torch.Tensor
                 ):
         h = self.conv1(F.silu(self.norm1(x)))
 
-        # Inject time embedding as a channel-wise bias
-        h += self.time_mlp(F.silu(t_emb))[:, :, None, None]
-        h = self.conv2(F.silu(self.norm2(h)))
-
-        return h + self.shortcut(x)
+        # FiLM conditioning: modulates both scale and shift
+        scale, shift = self.cond_mlp(F.silu(cond_emb))[:, :, None, None].chunk(2, dim=1)
+        h            = self.norm2(h) * (1 + scale) + shift
+        h            = self.conv2(F.silu(h))
+        return self.attn(h + self.shortcut(x))
 
 # U-Net Velocity Predictor
 class FlowUNet(nn.Module):
