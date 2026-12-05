@@ -17,6 +17,22 @@ class SinusoidalTimeEmbedding(nn.Module):
         return torch.cat([torch.sin(args), torch.cos(args)],
                      dim=-1)
 
+class SelfAttention2d(nn.Module):
+    def __init__(self,
+                 channels: int,
+                 num_heads: int = 4
+                 ):
+        super().__init__()
+        self.norm = nn.GroupNorm(8, channels)
+        self.attn = nn.MultiheadAttention(channels, num_heads, batch_first=True)
+
+    def forward(self, x: torch.Tensor):
+        B, C, H, W = x.shape
+        h          = self.norm(x).view(B, C, H * W).transpose(1, 2) # [B. HW, C]
+        h, _       = self.attn(h, h, h, need_weights=False)
+        h          = h.transpose(1, 2).view(B, C, H, W)
+        return x + h
+
 # Residual Block with Time Conditioning
 class ResBlock(nn.Module):
     def __init__(self, 
