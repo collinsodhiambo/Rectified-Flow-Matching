@@ -152,6 +152,7 @@ if __name__ == "__main__":
 
     x = torch.randn(4, 3, 64, 64)
     t = torch.randn(4)
+    y = torch.randint_like(t, high=102).int()
 
-    y = model(x, t)
+    y = model(x, t, y)
     print(y.shape)
