@@ -4,6 +4,7 @@ import argparse
 from torch import nn
 from tqdm import tqdm
 from torch.optim import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
 from torchvision.utils import save_image
 from model import EMA, FlowUNet
 from torchvision.transforms import v2
@@ -55,7 +56,6 @@ elif args.datasets == "food":
 else:
     ds_class = datasets.StanfordCars
     splits   = "train test".split()
-
 
 dsets = []
 for split in splits:
@@ -110,6 +110,7 @@ model      = FlowUNet(base_c=args.base_channels,
                       cond_dim=args.cond_dim).to(device)
 optimizer  = AdamW(params=model.parameters(),
                   lr=LR)
+scheduler  = CosineAnnealingLR(optimizer, T_max=EPOCHS, eta_min=1e-5)
 ema        = EMA(model, decay=args.decay)
 #scaler     = torch.amp.GradScaler('cuda') # Mixed Precision training
 
@@ -161,6 +162,8 @@ def train():
         if total_loss < BEST_LOSS:
             torch.save(model.state_dict(), "model_weights.pt")
             torch.save(ema.ema_model.state_dict(), "ema_model_weights.pt")
+
+        scheduler.step()
 
 if __name__ == "__main__":
     train()
