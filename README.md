@@ -9,4 +9,4 @@ Below are samples drawn from the model at 25 sampling steps by running `infer.py
 ![Sample 1](assets/sample4.png)
 
 I also took a peek to see the model's guesses using `trajectory_peak.py`
-![Trajectory Peak](assets/trajectory_peak.png)
+![Trajectory Peek](assets/trajectory_peek.png)
