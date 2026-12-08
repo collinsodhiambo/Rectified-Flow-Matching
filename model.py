@@ -55,6 +55,12 @@ class ResBlock(nn.Module):
 
         self.shortcut = nn.Conv2d(in_c, out_c, 1) if in_c != out_c else nn.Identity()
 
+        nn.init.zeros_(self.cond_mlp.weight)
+        nn.init.zeros_(self.cond_mlp.bias)
+
+        nn.init.zeros_(self.conv2.weight)
+        nn.init.zeros_(self.conv2.weight)
+
     def forward(self,
                 x: torch.Tensor,
                 cond_emb: torch.Tensor
@@ -151,7 +157,7 @@ class EMA:
 
 
 if __name__ == "__main__":
-    model = FlowUNet(base_c=64, cond_dim=128)
+    model = FlowUNet(base_c=128, cond_dim=256)
     print(f"Num Parameters: {sum([p.numel() for p in model.parameters()])}")
 
     x = torch.randn(4, 3, 64, 64)
